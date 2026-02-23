@@ -59,7 +59,6 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <body>
 
 <div class="container">
-
 <!-- ACCUEIL -->
 <div class="card">
 <div class="header">🏥 ÉPHR de DIMBOKRO</div>
@@ -106,8 +105,7 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <div id="planningListPublic"></div>
 </div>
 </div>
-
-<!-- DASHBOARD ADMIN -->
+<!-- DASHBOARD ADMIN/PERSONNEL -->
 <div class="card hidden" id="dashboard">
 <div class="header">📋 Suivi & Gestion <span id="welcomeUser" style="font-weight:normal;font-size:14px;"></span></div>
 <div class="content">
@@ -137,6 +135,8 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 
 <hr>
 <h3>📄 Liste des Patients</h3>
+
+<!-- FILTRES LISTE PATIENT -->
 <label>Filtrer par Type :</label>
 <select id="filterType" onchange="loadPatients()">
 <option value="">Tous</option>
@@ -144,6 +144,7 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <option>Radiologie</option>
 <option>Immuno-hématologie</option>
 </select>
+
 <label>Filtrer par Statut :</label>
 <select id="filterStatut" onchange="loadPatients()">
 <option value="">Tous</option>
@@ -154,6 +155,10 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <option>Disponible</option>
 <option>Retiré</option>
 </select>
+
+<label>Filtrer par Date (Admin/Personnel) :</label>
+<input type="date" id="filterDate" onchange="loadPatients()">
+
 <div id="patientsList"></div>
 
 <!-- PLANNING ADMIN -->
@@ -176,6 +181,11 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <div class="admin-only">
 <hr>
 <h3>📜 Journal d’Activité</h3>
+
+<!-- FILTRE JOURNAL PAR DATE -->
+<label>Filtrer par Date :</label>
+<input type="date" id="filterLogDate" onchange="loadLogs()">
+
 <div id="logList"></div>
 </div>
 
@@ -196,9 +206,6 @@ input,select{width:100%;padding:10px;margin:10px 0;border:1px solid #ccc;border-
 <div id="generatedPin" style="margin-top:10px;font-weight:bold;"></div>
 </div>
 </div>
-
-</div> <!-- FIN CONTAINER -->
-
 <script>
 // 🔹 CONFIG FIREBASE
 const firebaseConfig = {
@@ -287,16 +294,24 @@ function savePatient(){
   });
 }
 
-// --- LOAD PATIENTS ---
+// --- LOAD PATIENTS avec filtre date ---
 function loadPatients(){
   const typeFilter=document.getElementById("filterType").value;
   const statutFilter=document.getElementById("filterStatut").value;
+  const dateFilter=document.getElementById("filterDate").value; // format YYYY-MM-DD
   db.collection("patients").orderBy("updatedAt","desc").onSnapshot(snapshot=>{
     let html="";
     snapshot.forEach(doc=>{
       const p=doc.data();
+      // Filtre type/statut
       if(typeFilter && p.type!==typeFilter) return;
       if(statutFilter && p.statut!==statutFilter) return;
+      // Filtre date si défini
+      if(dateFilter && p.updatedAt){
+        const docDate = p.updatedAt.toDate ? p.updatedAt.toDate() : new Date(p.updatedAt);
+        const docDateStr = docDate.toISOString().slice(0,10);
+        if(docDateStr !== dateFilter) return;
+      } else if(dateFilter && !p.updatedAt) return;
       const statutClass=getStatusClass(p.statut);
       html+=`<div class="patient-card" onclick="loadPatientDetail('${p.code}')">
       <b>${p.nom}</b> - ${p.type} - <b>Code:</b> <span class="badge ${statutClass}" data-tooltip="Statut: ${p.statut}">${p.code}</span><br>
@@ -433,14 +448,20 @@ function editPlanning(specialite,event){
   });
 }
 
-/* LOGS ADMIN */
+/* LOGS ADMIN avec filtre date */
 function loadLogs(){
   if(userRole!=="admin") return;
+  const logDateFilter = document.getElementById("filterLogDate").value;
   db.collection("activityLogs").orderBy("date","desc").onSnapshot(snapshot=>{
     let html="";
     snapshot.forEach(doc=>{
       const log = doc.data();
-      const dateLog = log.date?.seconds ? new Date(log.date.seconds*1000) : new Date(log.date);
+      const dateLog = log.date?.toDate ? log.date.toDate() : new Date(log.date);
+      // Filtre date si défini
+      if(logDateFilter){
+        const logDateStr = dateLog.toISOString().slice(0,10);
+        if(logDateStr !== logDateFilter) return;
+      }
       html+=`<div class="card"><b>${log.action}</b> - Patient: ${log.patientCode||"-"}<br>
       Ancien: ${log.ancienStatut||"-"} → Nouveau: ${log.nouveauStatut||"-"}<br>
       Par: ${log.initiales} (${log.service})<br>
